@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Attendance Tracker</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #f4f6f8;
+      color: #222;
+    }
+    .container {
+      max-width: 1000px;
+      margin: 35px auto;
+      padding: 20px;
+    }
+    h1 { margin-bottom: 5px; }
+    .subtitle { color: #666; margin-top: 0; }
+    .card {
+      background: white;
+      padding: 20px;
+      border-radius: 12px;
+      margin: 18px 0;
+      box-shadow: 0 3px 12px rgba(0,0,0,.08);
+    }
+    .form {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    input, button {
+      padding: 11px 14px;
+      border-radius: 7px;
+      border: 1px solid #ccc;
+      font-size: 15px;
+    }
+    input { flex: 1; min-width: 180px; }
+    button {
+      cursor: pointer;
+      border: none;
+      background: #2563eb;
+      color: white;
+    }
+    button:hover { opacity: .9; }
+    .danger { background: #dc2626; }
+    .success { background: #16a34a; }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    .stat {
+      padding: 16px;
+      border-radius: 10px;
+      background: #eef2ff;
+    }
+    .stat strong {
+      display: block;
+      font-size: 26px;
+      margin-top: 5px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+    }
+    th, td {
+      padding: 12px;
+      text-align: left;
+      border-bottom: 1px solid #eee;
+    }
+    th { background: #f8fafc; }
+    .badge {
+      padding: 5px 9px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: bold;
+    }
+    .present { background: #dcfce7; color: #166534; }
+    .absent { background: #fee2e2; color: #991b1b; }
+    .actions { display: flex; gap: 6px; }
+    .small { padding: 7px 10px; font-size: 13px; }
+    .empty {
+      text-align: center;
+      color: #777;
+      padding: 25px;
+    }
+    @media (max-width: 650px) {
+      .stats { grid-template-columns: 1fr; }
+      table { font-size: 13px; }
+      th, td { padding: 8px; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h1>📋 Attendance Tracker</h1>
+  <p class="subtitle">Attendance management app</p>
+
+  <div class="card">
+    <h2>Add Student</h2>
+    <div class="form">
+      <input id="studentName" type="text" placeholder="Enter student name">
+      <button onclick="addStudent()">Add Student</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Attendance Summary</h2>
+    <div class="stats">
+      <div class="stat">
+        Total Students
+        <strong id="totalStudents">0</strong>
+      </div>
+      <div class="stat">
+        Present Today
+        <strong id="presentToday">0</strong>
+      </div>
+      <div class="stat">
+        Attendance %
+        <strong id="attendancePercentage">0%</strong>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Students</h2>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Student Name</th>
+            <th>Status</th>
+            <th>Attendance %</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="studentTable"></tbody>
+      </table>
+    </div>
+    <p id="emptyMessage" class="empty">No students added yet.</p>
+  </div>
+
+  <div class="card">
+    <button class="danger" onclick="clearAll()">Clear All Students</button>
+  </div>
+</div>
+
+<script>
+  // Data is saved in the browser using localStorage.
+  let students = JSON.parse(localStorage.getItem("attendanceStudents")) || [];
+
+  function saveData() {
+    localStorage.setItem("attendanceStudents", JSON.stringify(students));
+  }
+
+  function addStudent() {
+    const input = document.getElementById("studentName");
+    const name = input.value.trim();
+
+    if (!name) {
+      alert("Please enter a student name.");
+      return;
+    }
+
+    students.push({
+      id: Date.now(),
+      name: name,
+      present: 0,
+      total: 0,
+      today: null
+    });
+
+    input.value = "";
+    saveData();
+    render();
+  }
+
+  function markAttendance(id, status) {
+    const student = students.find(s => s.id === id);
+    if (!student) return;
+
+    // If attendance was already marked today, change only today's status.
+    if (student.today !== null) {
+      student.today = status;
+    } else {
+      student.total++;
+      student.today = status;
+      if (status === "present") student.present++;
+    }
+
+    // Recalculate present count when today's status changes.
+    if (student.today === "present") {
+      student.present = student.total > 0 ? student.present : 1;
+    }
+
+    // Keep the calculation correct after changing today's status.
+    // We store today's status separately and calculate the displayed
+    // percentage using present/total.
+    saveData();
+    render();
+  }
+
+  function toggleAttendance(id) {
+    const student = students.find(s => s.id === id);
+    if (!student) return;
+
+    if (student.today === null) {
+      markAttendance(id, "present");
+    } else if (student.today === "present") {
+      // Change today's attendance from present to absent.
+      student.present = Math.max(0, student.present - 1);
+      student.today = "absent";
+      saveData();
+      render();
+    } else {
+      // Change today's attendance from absent to present.
+      student.present++;
+      student.today = "present";
+      saveData();
+      render();
+    }
+  }
+
+  function deleteStudent(id) {
+    if (!confirm("Delete this student?")) return;
+    students = students.filter(s => s.id !== id);
+    saveData();
+    render();
+  }
+
+  function clearAll() {
+    if (!students.length) return;
+    if (!confirm("Delete all students and attendance data?")) return;
+
+    students = [];
+    saveData();
+    render();
+  }
+
+  function render() {
+    const table = document.getElementById("studentTable");
+    const empty = document.getElementById("emptyMessage");
+
+    table.innerHTML = "";
+
+    students.forEach((student, index) => {
+      const percentage = student.total
+        ? Math.round((student.present / student.total) * 100)
+        : 0;
+
+      let statusText = "Not Marked";
+      let statusClass = "";
+
+      if (student.today === "present") {
+        statusText = "Present";
+        statusClass = "present";
+      } else if (student.today === "absent") {
+        statusText = "Absent";
+        statusClass = "absent";
+      }
+
+      const row = document.createElement("tr");
+
+      row.innerHTML = `
+        <td>${index + 1}</td>
+        <td>${escapeHTML(student.name)}</td>
+        <td><span class="badge ${statusClass}">${statusText}</span></td>
+        <td>${percentage}% (${student.present}/${student.total})</td>
+        <td>
+          <div class="actions">
+            <button class="success small" onclick="setToday(${student.id}, 'present')">Present</button>
+            <button class="danger small" onclick="setToday(${student.id}, 'absent')">Absent</button>
+            <button class="small" onclick="deleteStudent(${student.id})">Delete</button>
+          </div>
+        </td>
+      `;
+
+      table.appendChild(row);
+    });
+
+    empty.style.display = students.length ? "none" : "block";
+
+    document.getElementById("totalStudents").textContent = students.length;
+
+    const markedToday = students.filter(s => s.today !== null);
+    const presentToday = students.filter(s => s.today === "present").length;
+
+    document.getElementById("presentToday").textContent = presentToday;
+
+    const todayPercentage = markedToday.length
+      ? Math.round((presentToday / markedToday.length) * 100)
+      : 0;
+
+    document.getElementById("attendancePercentage").textContent =
+      todayPercentage + "%";
+  }
+
+  function setToday(id, status) {
+    const student = students.find(s => s.id === id);
+    if (!student) return;
+
+    if (student.today === null) {
+      student.total++;
+      if (status === "present") student.present++;
+    } else if (student.today !== status) {
+      if (status === "present") {
+        student.present++;
+      } else {
+        student.present = Math.max(0, student.present - 1);
+      }
+    }
+
+    student.today = status;
+    saveData();
+    render();
+  }
+
+  function escapeHTML(text) {
+    const div = document.createElement("div");
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  // Press Enter to add a student.
+  document.getElementById("studentName").addEventListener("keydown", function(e) {
+    if (e.key === "Enter") addStudent();
+  });
+
+  render();
+</script>
+
+</body>
+</html>
